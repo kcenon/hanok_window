@@ -1,4 +1,5 @@
 """PNG views of the saved DXF and shared face-orientation wording."""
+from concurrent.futures import ThreadPoolExecutor
 import math
 
 from PIL import Image, ImageDraw
@@ -162,3 +163,20 @@ def render_opening(cfg,doc):
     label(d,(115,2580),'REFERENCE ONLY / Dynamic interference and real hardware are not validated by this illustration.',29,bold=True)
     label(d,(115,2650),'No opening diagram is a CNC pocket or a toolpath.',27,fill=COL['muted'])
     im.save(cfg.OUT/'04_opening_reference.png',dpi=(220,220))
+
+
+def render_all(cfg,doc,report,positions):
+    """Render all five PNG drawings concurrently with bit-identical output."""
+    for e in doc.modelspace():
+        meta(e)
+    tasks=(
+        (render_nesting,(cfg,doc,report)),
+        (render_details,(cfg,doc,positions)),
+        (render_assembly,(cfg,doc)),
+        (render_opening,(cfg,doc)),
+        (render_closeup,(cfg,doc,report)),
+    )
+    with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+        futures=[pool.submit(fn,*args) for fn,args in tasks]
+        for fut in futures:
+            fut.result()

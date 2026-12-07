@@ -1,4 +1,5 @@
 """CSV machining inventories and the generated package README."""
+from collections import Counter
 import csv
 import json
 
@@ -8,7 +9,23 @@ from .. import formats
 
 
 def write_manifests(cfg,doc):
-    ents=list(doc.modelspace());pmap={meta(e)['part_id']:meta(e) for e in ents if e.dxf.layer=='CUT_THROUGH'}
+    pmap={}
+    pocket_counts=Counter()
+    pocket_ents=[]
+    dog_ents=[]
+    hw_ents=[]
+    for e in doc.modelspace():
+        layer=e.dxf.layer
+        if layer=='CUT_THROUGH':
+            d=meta(e);pmap[d['part_id']]=d
+        elif layer==cfg.POCKET_LAYER:
+            d=meta(e);pocket_counts[d['part_id']]+=1;pocket_ents.append((e,d))
+        elif layer=='DOGBONE':
+            dog_ents.append((e,meta(e)))
+        elif layer in ('HINGE_REF','LATCH_REF'):
+            d=meta(e)
+            if d.get('kind')=='hardware_ref' and d.get('view')=='nest':
+                hw_ents.append((e,d))
     def emit(name,rows):
         with (cfg.OUT/name).open('w',encoding='utf-8-sig',newline='') as f:
             fields=list(rows[0]) if rows else ['part_id','feature_id','parent_pocket','center_u_mm','center_v_mm','radius_mm','depth_mm','intent','dxf_handle']
@@ -16,19 +33,19 @@ def write_manifests(cfg,doc):
     emit('parts_manifest.csv',[dict(part_id=pid,length_mm=d['length_mm'],width_mm=d['width_mm'],thickness_mm=cfg.THK,
          nest_x_mm=d['nesting_origin'][0],nest_y_mm=d['nesting_origin'][1],assembly_group=d['assembly_group'],
          A_face_in_assembly=d['assembly_face_A'],grain_axis='X',assembly_affine=json.dumps(d['assembly_map']),
-         pocket_count=sum(meta(e).get('part_id')==pid and e.dxf.layer==cfg.POCKET_LAYER for e in ents)) for pid,d in pmap.items()])
+         pocket_count=pocket_counts[pid]) for pid,d in pmap.items()])
     emit('pocket_manifest.csv',[dict(part_id=d['part_id'],feature_id=d['feature_id'],joint=d['joint'],pair_id=d['joint_id'],
          u0_mm=d['local_rect'][0],v0_mm=d['local_rect'][1],length_mm=d['local_rect'][2],width_mm=d['local_rect'][3],
          depth_mm=cfg.DEPTH,seat=d['seat'],mate_part_id=d['mate_part_id'],mate_feature_id=d['mate_feature_id'],
          open_edges=';'.join(d['open_edges']),A_face_in_assembly=pmap[d['part_id']]['assembly_face_A'],dxf_handle=e.dxf.handle)
-         for e in ents if e.dxf.layer==cfg.POCKET_LAYER for d in [meta(e)]])
+         for e,d in pocket_ents])
     emit('dogbone_manifest.csv',[dict(part_id=d['part_id'],feature_id=d['feature_id'],parent_pocket=d['parent_pocket'],
          center_u_mm=d['local_center'][0],center_v_mm=d['local_center'][1],radius_mm=cfg.R,depth_mm=cfg.DEPTH,
          intent='UNION_WITH_PARENT_POCKET',dxf_handle=e.dxf.handle)
-         for e in ents if e.dxf.layer=='DOGBONE' for d in [meta(e)]])
+         for e,d in dog_ents])
     emit('hardware_reference_manifest.csv',[dict(hardware_id=d['hardware_id'],hardware_type=d['hardware_type'],part_id=d['part_id'],
          layer=e.dxf.layer,production_machining=False,front_face_position_only=True,depth_ref_mm=d.get('depth_ref_mm','UNSPECIFIED'),
-         dxf_handle=e.dxf.handle) for e in ents if meta(e).get('kind')=='hardware_ref' and meta(e).get('view')=='nest' for d in [meta(e)]])
+         dxf_handle=e.dxf.handle) for e,d in hw_ents])
 
 
 def write_readme(cfg,report):

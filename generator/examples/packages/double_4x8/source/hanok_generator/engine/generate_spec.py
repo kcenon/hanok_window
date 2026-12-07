@@ -511,9 +511,9 @@ def nest(d: Derived, parts: list) -> None:
             'nesting.board_width', top=top, limit=stock['width']-margin)
 
 
-def build(params: dict) -> dict:
+def build(params: dict, *, derived=None) -> dict:
     """Produce the full design spec dictionary from the parameter file."""
-    d = derive(params)
+    d = derive(params) if derived is None else derived
     parts = build_parts(d)
     joints = build_joints(d, parts)
     pockets, _ = build_pockets(d, parts, joints)

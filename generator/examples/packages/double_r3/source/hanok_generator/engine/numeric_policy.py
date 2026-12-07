@@ -4,7 +4,9 @@ Inputs retain their floating-point values; they are never rounded to a grid.
 Integer counts and identifiers still use exact comparison. Circular DXF bulges
 are sampled from their actual circles, without an intermediate Bezier curve.
 """
+from functools import lru_cache
 import math
+import numpy as np
 
 POLICY_VERSION = 'HANOK_NUMERIC_V1'
 PARAMETER_TOL_MM = 1e-9
@@ -35,6 +37,8 @@ def geometry_matches(actual, expected, tolerance=LENGTH_TOL_MM):
         return False
     if not coordinates_match(actual.bounds, expected.bounds, tolerance):
         return False
+    if actual.equals_exact(expected, tolerance=tolerance):
+        return True
     a, b = actual.boundary, expected.boundary
     if not b.buffer(tolerance).covers(a) or not a.buffer(tolerance).covers(b):
         return False
@@ -63,31 +67,54 @@ def polyline_arcs(entity):
             for i in range(count) if vertices[i][2] != 0]
 
 
-def polyline_points(entity, chord_tolerance=ARC_CHORD_TOL_MM):
-    """Sample circular segments with a bounded sagitta (arc-to-chord error)."""
+@lru_cache(maxsize=64)
+def _arc_unit_offsets(segments, angle, sweep):
+    thetas = angle + sweep * (np.arange(1, segments, dtype=np.float64) / segments)
+    return np.column_stack((np.cos(thetas), np.sin(thetas)))
+
+
+def polyline_coords(entity, chord_tolerance=ARC_CHORD_TOL_MM):
+    """Sample circular segments into a float64 (N, 2) array with bounded sagitta."""
     if chord_tolerance <= 0 or not math.isfinite(chord_tolerance):
         raise ValueError('chord_tolerance must be positive and finite')
+    if not entity.has_arc:
+        pts = list(entity.get_points('xy'))
+        if not pts:
+            return np.empty((0, 2), dtype=np.float64)
+        if entity.closed:
+            pts.append(pts[0])
+        return np.asarray(pts, dtype=np.float64)
     vertices = list(entity.get_points('xyb'))
+    if not vertices:
+        return np.empty((0, 2), dtype=np.float64)
     count = len(vertices) if entity.closed else max(0, len(vertices)-1)
-    points = [tuple(vertices[0][:2])] if vertices else []
+    chunks = [np.array([[vertices[0][0], vertices[0][1]]], dtype=np.float64)]
     for i in range(count):
         start, end = vertices[i], vertices[(i+1)%len(vertices)]
         if start[2] == 0:
-            points.append(tuple(end[:2]))
+            chunks.append(np.array([[end[0], end[1]]], dtype=np.float64))
             continue
         cx, cy, radius, angle, sweep = bulge_arc(start[:2], end[:2], start[2])
         # 4 asin(sqrt(error/(2R))) avoids cancellation in acos(1-error/R).
         step = 4*math.asin(math.sqrt(min(1., chord_tolerance/(2*radius))))
         segments = max(4, 4*math.ceil(abs(sweep)/step/4))
-        for j in range(1, segments):
-            theta = angle+sweep*j/segments
-            points.append((cx+radius*math.cos(theta), cy+radius*math.sin(theta)))
-        points.append(tuple(end[:2]))  # retain exact DXF endpoints
-    return points
+        unit = _arc_unit_offsets(segments, angle, sweep)
+        arc_pts = unit * radius
+        arc_pts[:, 0] += cx
+        arc_pts[:, 1] += cy
+        chunks.append(arc_pts)
+        chunks.append(np.array([[end[0], end[1]]], dtype=np.float64))  # retain exact DXF endpoints
+    return np.vstack(chunks)
+
+
+def polyline_points(entity, chord_tolerance=ARC_CHORD_TOL_MM):
+    """Sample circular segments with a bounded sagitta (arc-to-chord error)."""
+    arr = polyline_coords(entity, chord_tolerance)
+    return [(float(x), float(y)) for x, y in arr]
 
 
 def curve_error(entity):
-    return ARC_CHORD_TOL_MM if any(v[2] != 0 for v in entity.get_points('xyb')) else 0.
+    return ARC_CHORD_TOL_MM if entity.has_arc else 0.
 
 
 def policy_record():

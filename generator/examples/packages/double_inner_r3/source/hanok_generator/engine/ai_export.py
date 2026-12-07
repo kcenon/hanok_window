@@ -13,6 +13,7 @@ the dimensions and the sheet notes stay out.
 Nothing here defines a PostScript procedure. Illustrator reads the prolog comments and
 supplies its own procedure set, so the operators below are the ones it already knows.
 """
+from collections import defaultdict
 import math
 from pathlib import Path
 import re
@@ -236,16 +237,31 @@ def write(cfg, doc, path):
 def read(path):
     """Recover the paths of each layer, reading the file rather than trusting what wrote it."""
     layers, current, points, curves = [], None, [], []
+    scale = 1.0/PT_PER_MM
+    paint_set = set(PAINTS)
+    closing_set = set(CLOSING_PAINTS)
     for line in Path(path).read_text(encoding='ascii').splitlines():
-        if line.startswith('(') and line.endswith(') Ln'):
-            current = dict(name=line[1:-4], paths=[])
-            layers.append(current)
+        if not line:
             continue
-        match = PATH_OP.match(line)
-        if match is None or current is None:
+        first = line[0]
+        if first == '(':
+            if line.endswith(') Ln'):
+                current = dict(name=line[1:-4], paths=[])
+                layers.append(current)
             continue
-        operands = [float(v)/PT_PER_MM for v in match.group(1).split()]
-        op = match.group(2)
+        if current is None or first == '%':
+            continue
+        parts = line.split()
+        op = parts[-1]
+        if op in paint_set and len(parts) == 1:
+            current['paths'].append(dict(points=points, curves=curves, closed=op in closing_set))
+            points, curves = [], []
+            continue
+        if op not in ('m', 'l', 'L', 'c', 'C'):
+            continue
+        if PATH_OP.match(line) is None:
+            continue
+        operands = [float(v)*scale for v in parts[:-1]]
         if op == 'm':
             points, curves = [tuple(operands)], []
         elif op in ('l', 'L'):
@@ -253,10 +269,25 @@ def read(path):
         elif op in ('c', 'C'):
             curves.append((points[-1], tuple(operands[0:2]), tuple(operands[2:4]), tuple(operands[4:6])))
             points.append(tuple(operands[4:6]))
-        elif op in PAINTS:
-            current['paths'].append(dict(points=points, curves=curves, closed=op in CLOSING_PAINTS))
-            points, curves = [], []
     return layers
+
+
+def _path_error(candidate_points, want, limit=None):
+    worst = 0.0
+    for wx, wy in want:
+        best_sq = math.inf
+        for gx, gy in candidate_points:
+            dx = wx - gx
+            dy = wy - gy
+            d2 = dx*dx + dy*dy
+            if d2 < best_sq:
+                best_sq = d2
+        dist = math.sqrt(best_sq)
+        if dist > worst:
+            worst = dist
+            if limit is not None and worst >= limit:
+                return worst
+    return worst
 
 
 def nearest_path(candidates, want, closed):
@@ -265,7 +296,7 @@ def nearest_path(candidates, want, closed):
     for candidate in candidates:
         if candidate['closed'] != closed or not candidate['points']:
             continue
-        error = max(min(math.hypot(wx-gx, wy-gy) for gx, gy in candidate['points']) for wx, wy in want)
+        error = _path_error(candidate['points'], want, best_error)
         if best_error is None or error < best_error:
             best, best_error = candidate, error
     return best, best_error
@@ -303,17 +334,49 @@ def verify(doc, path):
         return False, measured
     measured['paths'] = sum(len(q['paths']) for q in layers)
     pools = {q['name']: list(q['paths']) for q in layers}
+    buckets = {}
+    for layer_name, path_list in pools.items():
+        layer_buckets = defaultdict(list)
+        for item in path_list:
+            pts = item['points']
+            if pts:
+                bx = math.floor(min(p[0] for p in pts))
+                by = math.floor(min(p[1] for p in pts))
+                layer_buckets[(bx, by)].append(item)
+        buckets[layer_name] = layer_buckets
     strokes = sum(len(label_strokes(e.dxf.text, e.dxf.height, *anchor(e))) for e in labels)
     found = len(pools) == len(layers) and [q['name'] for q in layers] == layer_order(entities)
     found = found and measured['paths'] == len(shapes)+strokes
     worst_vertex = worst_arc = 0.
     for e in shapes:
         want = [(v[0], v[1]) for v in e.get_points('xy')]
-        best, error = nearest_path(pools.get(e.dxf.layer, []), want, bool(e.closed))
+        layer_name = e.dxf.layer
+        closed = bool(e.closed)
+        best, error = None, None
+        layer_buckets = buckets.get(layer_name)
+        if layer_buckets and want:
+            wx0 = math.floor(min(p[0] for p in want))
+            wy0 = math.floor(min(p[1] for p in want))
+            nearby = []
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    cell = layer_buckets.get((wx0+dx, wy0+dy))
+                    if cell:
+                        nearby.extend(cell)
+            if nearby:
+                best, error = nearest_path(nearby, want, closed)
+                if error is not None and error >= 1.0:
+                    best, error = None, None
+        if best is None:
+            best, error = nearest_path(pools.get(layer_name, []), want, closed)
         if best is None:
             found = False
             continue
-        pools[e.dxf.layer].remove(best)
+        pools[layer_name].remove(best)
+        pts = best['points']
+        if pts and layer_buckets is not None:
+            key = (math.floor(min(p[0] for p in pts)), math.floor(min(p[1] for p in pts)))
+            layer_buckets[key].remove(best)
         worst_vertex = max(worst_vertex, error)
         worst_arc = max(worst_arc, curve_deviation(best, polyline_arcs(e)))
     ok = found and worst_vertex <= LENGTH_TOL_MM and worst_arc <= ARC_CHORD_TOL_MM

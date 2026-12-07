@@ -51,9 +51,9 @@
       "sha256": "74047682719c779609788712d3a322e1fbb1c5c22d59e687b8f5088199fa5cee"
     },
     {
-      "bytes": 3478,
+      "bytes": 3761,
       "path": "environment.json",
-      "sha256": "b1d71f55b0da8794fc1552f6bd4f3de70fd8f2e67a41b2cc6cf412a34a877406"
+      "sha256": "3e110f66706cee68af4cbb263f152d40d05a1704b37bbc3c603f02e30af4cdf6"
     },
     {
       "bytes": 862,
@@ -96,34 +96,44 @@
       "sha256": "d8dd281ffc31709c814507530fa93987050ddaeb56b834cc2fa6375890b37684"
     },
     {
-      "bytes": 15034,
+      "bytes": 17165,
       "path": "source/hanok_generator/engine/ai_export.py",
-      "sha256": "5fafdf1015b0bec7653e16e637fe948479ec51f91d05521a18c9c265d6d1d1aa"
+      "sha256": "822bee351e8c771ea61e1374964055bf36953e426d15c9a239a603d9caf0c4b4"
     },
     {
-      "bytes": 72211,
+      "bytes": 3949,
       "path": "source/hanok_generator/engine/builder.py",
-      "sha256": "b24fe3cee6db184477a22ad4e7e05a1f14e4f85322dc47d42e34de8292826920"
+      "sha256": "cbceface9ca6d6c5093081d0dec5913ec3bb9532f39aba72aac21a852a3e59dc"
     },
     {
-      "bytes": 10355,
+      "bytes": 12352,
       "path": "source/hanok_generator/engine/cad_helpers.py",
-      "sha256": "4d7d0432e38f07ec094f79d9d41f534f951e94d4c124d35c0f48bd97a028e4ef"
+      "sha256": "3ea93191b5ed6b807f94a470b3fb363b4ce55d92d5ce1c97f78bbaecffdfea5b"
     },
     {
-      "bytes": 26967,
+      "bytes": 10044,
+      "path": "source/hanok_generator/engine/design.py",
+      "sha256": "f5fa1c69a331e2a67f63d4f2070f0bba0d9d8ae74ba23499fe8853462e220f65"
+    },
+    {
+      "bytes": 29198,
+      "path": "source/hanok_generator/engine/dxf_writer.py",
+      "sha256": "ac1a249a2d1285c366d1ffc9a3b2ce8dd781a105be4678bbb74650610abb32f8"
+    },
+    {
+      "bytes": 27016,
       "path": "source/hanok_generator/engine/generate_spec.py",
-      "sha256": "f8b1814c7bd03b57118680e9411a3c0ad3b623c117ba45d67adc4134a4e82ccd"
+      "sha256": "88ee12ef3212c9985179dc1ae48a81ec8239f95984693da565588e9a69bd0bcf"
     },
     {
-      "bytes": 4422,
+      "bytes": 5615,
       "path": "source/hanok_generator/engine/machining_checks.py",
-      "sha256": "e2859569225d0a1fd47bbfa37ac9927c7eb74c8443e977f62fb4d87b438f2ea7"
+      "sha256": "5a5b30cd43e649b95c04a65d3fdcd4408a961dc7b76ab19fb68a9250981ac1d1"
     },
     {
-      "bytes": 4576,
+      "bytes": 5570,
       "path": "source/hanok_generator/engine/numeric_policy.py",
-      "sha256": "d9898cf37de5b0c34a8d74b839e277bfce11329683f66942d8a0c43add8a2c6c"
+      "sha256": "0a8c37102eceead99ad83ed356e65712e2485beb5847a3269bcfe45218045c44"
     },
     {
       "bytes": 1163,
@@ -131,19 +141,24 @@
       "sha256": "cef5b4caa1ca2169bd7d4a16da7bbd921762b2c50d3623ba19e0bd242d00e804"
     },
     {
-      "bytes": 11581,
+      "bytes": 12199,
       "path": "source/hanok_generator/engine/rendering.py",
-      "sha256": "f4da4d311a89e73724dad1bcce1f38fdf76dce872844f62ddfa09aa91315daa0"
+      "sha256": "f70605b4a851d489c1825cbf344c92f45b1475a25b93e3a8b735db3294839edc"
     },
     {
-      "bytes": 6742,
+      "bytes": 7028,
       "path": "source/hanok_generator/engine/reports.py",
-      "sha256": "acbb6b46cec8bfd9541e3cfe743d2973a7e70d8d55d483bcc368576b560365a9"
+      "sha256": "d94709612677a924a806012cc5334a314c359df48434f7e0220e10f9c8d2614b"
     },
     {
       "bytes": 2782,
       "path": "source/hanok_generator/engine/validation_rules.py",
       "sha256": "1ccd8b63c521b62c0d5ffe12e7062f0c3477c2da1e7d51d4ac95e0f82408ea47"
+    },
+    {
+      "bytes": 37841,
+      "path": "source/hanok_generator/engine/validator.py",
+      "sha256": "868c5f2ef9a702fbbca30b3ffa76812b1dfd2b0b01ef0dccb85da8dbea5375c3"
     },
     {
       "bytes": 1447,
@@ -161,9 +176,9 @@
       "sha256": "a046c17e373039304df2cdab9389cae4d22dc1822f4ccc7cf2e1c760382bee74"
     },
     {
-      "bytes": 7733,
+      "bytes": 7752,
       "path": "source/hanok_generator/package.py",
-      "sha256": "2a6f2f38f12c61ee2151e9571c066aee5292314b3a0e626e55cc6d52bcebd3dc"
+      "sha256": "e932ca5ad63a71f6085a41b25ebcffc22cc41bc11c353dbd3d4fcb9533d05849"
     },
     {
       "bytes": 3105,
@@ -176,19 +191,19 @@
       "sha256": "70eb170b57b26d928d3ba2417c8386f846823547666ed4f0d634d64ea8e549e5"
     },
     {
-      "bytes": 3102,
+      "bytes": 2946,
       "path": "source/hanok_generator/worker.py",
-      "sha256": "6a614889d06c7fdda3974575ee7d500f61bd63c18f274cfd6d71a7729c30546b"
+      "sha256": "52b24813bd0ef240503adf1596a939bd89733b83209d99589a3bf23f2ccf6e0d"
     },
     {
       "bytes": 117,
       "path": "source/requirements.txt",
-      "sha256": "caa4eccef5d53e49c7359e62173a78c464c93ec3b31a12b6e5e547607254daff"
+      "sha256": "bdd79da920e0c210d1f05894b43b1a5ff229e7c3e86f9e2a1efccc9ec94b8198"
     },
     {
       "bytes": 39551,
       "path": "validation_report.json",
-      "sha256": "32daa7745da0d0108cc7b189f62346611e0220985c32b285aba170ec29a24551"
+      "sha256": "b3936b886f9c2cc17b9a55dc64ce2ca0ec8301de0aa4e11090d6f7df1f41606c"
     },
     {
       "bytes": 100680,
@@ -202,7 +217,7 @@
     }
   ],
   "manufacturing_status": "PENDING",
-  "package_id": "0517297367fcea85a9b4c7294515ad9fd834798d5525afad0cae4e2e18601fd8",
+  "package_id": "8b7e1b730be4a27f89ab82dc3a8536a189980e28333eff14cdb03b25cfd291c9",
   "schema_version": 1,
   "status": "COMPLETE_NOMINAL_CAD"
 }

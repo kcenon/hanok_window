@@ -35,11 +35,7 @@ def generate(payload, output, injection=None):
     fault_at(injection,"cad")
     doc,report,positions=builder.build(cfg)
     fault_at(injection,"render")
-    builder.render_nesting(cfg,doc,report)
-    builder.render_details(cfg,doc,positions)
-    builder.render_assembly(cfg,doc)
-    builder.render_opening(cfg,doc)
-    builder.render_closeup(cfg,doc,report)
+    builder.render_all(cfg,doc,report,positions)
     builder.write_readme(cfg,report)
     report["window"]=params["window"]
     report["render_environment"]={k:env[k] for k in ("fonts","libraries")}

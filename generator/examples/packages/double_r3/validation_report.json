@@ -272,9 +272,9 @@
       }
     },
     {
-      "actual": 11.999999999999998,
+      "actual": 12.0,
       "expected": 12,
-      "measured": 11.999999999999998,
+      "measured": 12.0,
       "message": "minimum nesting gap",
       "name": "minimum_nesting_gap",
       "rule_id": "minimum_nesting_gap",
@@ -647,8 +647,8 @@
         "closest_edge": {
           "distance_mm": 16.799999999999955,
           "edge": "V_MIN",
-          "feature_id": "S02-3-P04",
-          "part_id": "S02-3",
+          "feature_id": "S01-2-P03",
+          "part_id": "S01-2",
           "uncertainty_mm": 1.0100000000000002e-05
         },
         "edges_compared": 184,
@@ -1528,7 +1528,7 @@
         "entities": 215,
         "labels": 24,
         "paths": 340,
-        "worst_arc_mm": 1.1497813283689595e-06,
+        "worst_arc_mm": 1.149781422515872e-06,
         "worst_vertex_mm": 2.3966256964966552e-08
       },
       "message": "ai export matches saved dxf",
@@ -1658,7 +1658,7 @@
   },
   "mated_joints_total": 52,
   "minimum_board_margin_mm": 20.0,
-  "minimum_part_gap_mm": 11.999999999999998,
+  "minimum_part_gap_mm": 12.0,
   "nesting_bounds_mm": [
     20.0,
     20.0,
@@ -1725,7 +1725,7 @@
       }
     },
     "libraries": {
-      "Pillow": "12.3.0",
+      "Pillow": "13.0.0",
       "ezdxf": "1.4.2",
       "fonttools": "4.65.0",
       "numpy": "2.4.6",

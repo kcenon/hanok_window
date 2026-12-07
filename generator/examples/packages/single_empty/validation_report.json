@@ -1606,7 +1606,7 @@
       }
     },
     "libraries": {
-      "Pillow": "12.3.0",
+      "Pillow": "13.0.0",
       "ezdxf": "1.4.2",
       "fonttools": "4.65.0",
       "numpy": "2.4.6",

@@ -1574,7 +1574,7 @@
         "entities": 223,
         "labels": 28,
         "paths": 372,
-        "worst_arc_mm": 1.1491092708482142e-06,
+        "worst_arc_mm": 1.1491092797299984e-06,
         "worst_vertex_mm": 2.269118147462466e-08
       },
       "message": "ai export matches saved dxf",
@@ -1773,7 +1773,7 @@
       }
     },
     "libraries": {
-      "Pillow": "12.3.0",
+      "Pillow": "13.0.0",
       "ezdxf": "1.4.2",
       "fonttools": "4.65.0",
       "numpy": "2.4.6",

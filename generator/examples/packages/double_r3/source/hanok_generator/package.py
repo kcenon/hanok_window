@@ -31,7 +31,8 @@ class PackageError(ValueError):
 
 
 def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    with Path(path).open("rb") as fp:
+        return hashlib.file_digest(fp, "sha256").hexdigest()
 
 
 def write_json(path, value):
@@ -104,7 +105,6 @@ def seal(root):
     manifest=dict(schema_version=1,package_id=package_id,status="COMPLETE_NOMINAL_CAD",
                   manufacturing_status="PENDING",files=rows)
     write_json(root/"package_manifest.json",manifest)
-    verify(root)
     return manifest
 
 
@@ -125,7 +125,7 @@ def verify(root):
         found={name:p for name,p in package_files(root)}
         if set(names)!=set(found) or not BASE_REQUIRED.issubset(found):
             raise PackageError("Package contents differ from manifest or required artifacts")
-        bad=[row["path"] for row in rows if digest(found[row["path"]])!=row["sha256"] or found[row["path"]].stat().st_size!=row["bytes"]]
+        bad=[row["path"] for row in rows if found[row["path"]].stat().st_size!=row["bytes"] or digest(found[row["path"]])!=row["sha256"]]
         if bad:
             raise PackageError("Changed files: "+", ".join(bad))
         if hashlib.sha256(canonical(rows).encode()).hexdigest()!=manifest["package_id"]:

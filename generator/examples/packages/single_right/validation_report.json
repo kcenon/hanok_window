@@ -272,9 +272,9 @@
       }
     },
     {
-      "actual": 11.999999999999998,
+      "actual": 12.0,
       "expected": 12,
-      "measured": 11.999999999999998,
+      "measured": 12.0,
       "message": "minimum nesting gap",
       "name": "minimum_nesting_gap",
       "rule_id": "minimum_nesting_gap",
@@ -625,10 +625,10 @@
       "expected": true,
       "measured": {
         "closest_edge": {
-          "distance_mm": 16.79999999999995,
+          "distance_mm": 16.799999999999955,
           "edge": "V_MIN",
-          "feature_id": "S02-1-P03",
-          "part_id": "S02-1",
+          "feature_id": "S01-1-P07",
+          "part_id": "S01-1",
           "uncertainty_mm": 1.0100000000000002e-05
         },
         "edges_compared": 128,
@@ -1440,7 +1440,7 @@
         "entities": 144,
         "labels": 16,
         "paths": 226,
-        "worst_arc_mm": 1.14937275919047e-06,
+        "worst_arc_mm": 1.1493728218070487e-06,
         "worst_vertex_mm": 2.2629941748172105e-08
       },
       "message": "ai export matches saved dxf",
@@ -1554,7 +1554,7 @@
   "machining_profiles_total": 120,
   "manufacturing_assessment": {
     "edge_web": {
-      "measured_mm": 16.79999999999995,
+      "measured_mm": 16.799999999999955,
       "required_minimum_mm": null
     },
     "machined_web": {
@@ -1570,7 +1570,7 @@
   },
   "mated_joints_total": 36,
   "minimum_board_margin_mm": 20.0,
-  "minimum_part_gap_mm": 11.999999999999998,
+  "minimum_part_gap_mm": 12.0,
   "nesting_bounds_mm": [
     20.0,
     20.0,
@@ -1637,7 +1637,7 @@
       }
     },
     "libraries": {
-      "Pillow": "12.3.0",
+      "Pillow": "13.0.0",
       "ezdxf": "1.4.2",
       "fonttools": "4.65.0",
       "numpy": "2.4.6",

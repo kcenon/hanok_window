@@ -13,8 +13,9 @@ from .numeric_policy import polyline_coords, polyline_points
 APP = 'HANOK_PORTRAIT_DL'
 _META_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _META_LOCK = threading.Lock()
-_FONT_CACHE: dict[tuple[str, int, bool, bool], tuple[object, str]] = {}
+_FONT_PATH_CACHE: dict[tuple[str, bool, bool], str | None] = {}
 _FONT_LOCK = threading.Lock()
+_FONT_LOCAL = threading.local()
 
 def tag(e, **d):
     s=json.dumps(d,ensure_ascii=True,separators=(',',':'))
@@ -112,12 +113,34 @@ def font(size,bold=False,mono=False):
     role='mono' if mono else 'bold' if bold else 'regular'
     px=max(6,int(size))
     env_font=os.environ.get('HANOK_FONT','')
+    local_cache=getattr(_FONT_LOCAL,'cache',None)
+    if local_cache is None:
+        local_cache={}
+        _FONT_LOCAL.cache=local_cache
     key=(env_font,px,bool(bold),bool(mono))
-    with _FONT_LOCK:
-        cached=_FONT_CACHE.get(key)
+    cached=local_cache.get(key)
     if cached is not None:
         f,resolved=cached
-        FONTS_USED.setdefault(role,resolved)
+        with _FONT_LOCK:
+            FONTS_USED.setdefault(role,resolved)
+        return f
+    path_key=(env_font,bool(bold),bool(mono))
+    with _FONT_LOCK:
+        known_path=_FONT_PATH_CACHE.get(path_key,False)
+    if known_path is not False:
+        if known_path is not None:
+            try:
+                f=ImageFont.truetype(known_path,px,layout_engine=ImageFont.Layout.BASIC)
+                local_cache[key]=(f,known_path)
+                with _FONT_LOCK:
+                    FONTS_USED.setdefault(role,known_path)
+                return f
+            except OSError:
+                pass
+        f=ImageFont.load_default(size=px)
+        local_cache[key]=(f,'PIL built-in default')
+        with _FONT_LOCK:
+            FONTS_USED.setdefault(role,'PIL built-in default')
         return f
     candidate = FONT_MONO if mono else FONT_BOLD if bold else FONT_REG
     candidates=[env_font,candidate,
@@ -130,14 +153,16 @@ def font(size,bold=False,mono=False):
             # optional Raqm support otherwise changes kerning across OS wheels.
             f=ImageFont.truetype(path,px,layout_engine=ImageFont.Layout.BASIC)
             with _FONT_LOCK:
-                _FONT_CACHE[key]=(f,path)
-            FONTS_USED.setdefault(role,path)
+                _FONT_PATH_CACHE[path_key]=path
+                FONTS_USED.setdefault(role,path)
+            local_cache[key]=(f,path)
             return f
         except OSError: pass
     f=ImageFont.load_default(size=px)
     with _FONT_LOCK:
-        _FONT_CACHE[key]=(f,'PIL built-in default')
-    FONTS_USED.setdefault(role,'PIL built-in default')
+        _FONT_PATH_CACHE[path_key]=None
+        FONTS_USED.setdefault(role,'PIL built-in default')
+    local_cache[key]=(f,'PIL built-in default')
     return f
 
 def label(draw,xy,s,size=28,fill=None,bold=False,anchor='la',mono=False):

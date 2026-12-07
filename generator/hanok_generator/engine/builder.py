@@ -10,7 +10,7 @@ from shapely.affinity import affine_transform, translate, rotate
 from shapely.ops import unary_union
 from . import output_formats
 from .reports import write_manifests, write_readme
-from .rendering import (face_note, render_details, nest_entities, cutzone, render_nesting,
+from .rendering import (face_note, render_all, render_details, nest_entities, cutzone, render_nesting,
                         render_closeup, render_assembly, render_opening)
 from .cad_helpers import *
 from .numeric_policy import (POLICY_VERSION, LENGTH_TOL_MM, RATIO_TOL, AREA_TOL_MM2,

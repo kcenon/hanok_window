@@ -2,7 +2,7 @@
 The raster drawings are rendered directly from saved DXF entities.
 """
 from __future__ import annotations
-import json, math, os
+import json, math, os, threading, weakref
 from pathlib import Path
 import ezdxf
 from ezdxf.enums import TextEntityAlignment
@@ -11,14 +11,29 @@ from shapely.geometry import Polygon
 from PIL import Image, ImageDraw, ImageFont
 from .numeric_policy import polyline_points
 APP = 'HANOK_PORTRAIT_DL'
+_META_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+_META_LOCK = threading.Lock()
+_FONT_CACHE: dict[tuple[str, int, bool, bool], tuple[object, str]] = {}
+_FONT_LOCK = threading.Lock()
+
 def tag(e, **d):
     s=json.dumps(d,ensure_ascii=True,separators=(',',':'))
     e.set_xdata(APP, [(1000,s[i:i+240]) for i in range(0,len(s),240)])
+    with _META_LOCK:
+        _META_CACHE[e]=json.loads(s)
     return e
 
 def meta(e):
-    if not e.has_xdata(APP): return {}
-    return json.loads(''.join(t.value for t in e.get_xdata(APP) if t.code==1000))
+    cached=_META_CACHE.get(e)
+    if cached is not None:
+        return cached
+    if not e.has_xdata(APP):
+        value={}
+    else:
+        value=json.loads(''.join(t.value for t in e.get_xdata(APP) if t.code==1000))
+    with _META_LOCK:
+        _META_CACHE[e]=value
+    return value
 
 def poly(msp, points, layer, **data):
     e=msp.add_lwpolyline(points,format='xy',close=True,dxfattribs={'layer':layer})
@@ -94,8 +109,17 @@ FONTS_USED={}
 
 def font(size,bold=False,mono=False):
     role='mono' if mono else 'bold' if bold else 'regular'
+    px=max(6,int(size))
+    env_font=os.environ.get('HANOK_FONT','')
+    key=(env_font,px,bool(bold),bool(mono))
+    with _FONT_LOCK:
+        cached=_FONT_CACHE.get(key)
+    if cached is not None:
+        f,resolved=cached
+        FONTS_USED.setdefault(role,resolved)
+        return f
     candidate = FONT_MONO if mono else FONT_BOLD if bold else FONT_REG
-    candidates=[os.environ.get('HANOK_FONT',''),candidate,
+    candidates=[env_font,candidate,
                 'DejaVuSansMono.ttf' if mono else 'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf',
                 'Arial.ttf', 'arial.ttf']
     for path in candidates:
@@ -103,12 +127,17 @@ def font(size,bold=False,mono=False):
         try:
             # CAD annotations use Latin text. Pin the layout engine: Pillow's
             # optional Raqm support otherwise changes kerning across OS wheels.
-            f=ImageFont.truetype(path,max(6,int(size)),layout_engine=ImageFont.Layout.BASIC)
+            f=ImageFont.truetype(path,px,layout_engine=ImageFont.Layout.BASIC)
+            with _FONT_LOCK:
+                _FONT_CACHE[key]=(f,path)
             FONTS_USED.setdefault(role,path)
             return f
         except OSError: pass
+    f=ImageFont.load_default(size=px)
+    with _FONT_LOCK:
+        _FONT_CACHE[key]=(f,'PIL built-in default')
     FONTS_USED.setdefault(role,'PIL built-in default')
-    return ImageFont.load_default(size=max(6,int(size)))
+    return f
 
 def label(draw,xy,s,size=28,fill=None,bold=False,anchor='la',mono=False):
     draw.text(xy,str(s),font=font(size,bold,mono),fill=fill or COL['ink'],anchor=anchor)
@@ -167,7 +196,11 @@ class Renderer:
         if layer=='DIMENSIONS':stroke=COL['muted'];lw=max(1,round(self.s*.25))
         if data.get('kind')=='detail_border':stroke=COL['border'];fill=None;lw=2
         if e.dxftype()=='LWPOLYLINE':
-            pts=[self.pt((v.x,v.y)) for v in make_path(e).flattening(distance=.003,segments=16)]
+            if not e.has_arc:
+                pts=[self.pt(p) for p in e.get_points('xy')]
+                if e.closed and pts: pts.append(pts[0])
+            else:
+                pts=[self.pt((v.x,v.y)) for v in make_path(e).flattening(distance=.003,segments=16)]
             if fill:self.d.polygon(pts,fill=fill)
             if dashed:self.dashed(pts,stroke,lw,dash=(22,7,4,7) if role=='picture' else (12,7),close=e.closed)
             else:self.d.line(pts+([pts[0]] if e.closed else []),fill=stroke,width=lw,joint='curve')

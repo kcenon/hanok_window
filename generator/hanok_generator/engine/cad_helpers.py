@@ -9,7 +9,7 @@ from ezdxf.enums import TextEntityAlignment
 from ezdxf.path import make_path
 from shapely.geometry import Polygon
 from PIL import Image, ImageDraw, ImageFont
-from .numeric_policy import polyline_points
+from .numeric_policy import polyline_coords, polyline_points
 APP = 'HANOK_PORTRAIT_DL'
 _META_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _META_LOCK = threading.Lock()
@@ -84,8 +84,9 @@ def dimv(msp,y1,y2,x_obj,x_dim,label=None,detail=None,view=None):
 def entity_polygon(e):
     # Production geometry is LWPOLYLINE. Sample its actual circular bulges;
     # make_path would first approximate circles by cubic Bezier curves.
-    pts=polyline_points(e) if e.dxftype()=='LWPOLYLINE' else [
-        (v.x,v.y) for v in make_path(e).flattening(distance=0.00001,segments=64)]
+    if e.dxftype()=='LWPOLYLINE':
+        return Polygon(polyline_coords(e))
+    pts=[(v.x,v.y) for v in make_path(e).flattening(distance=0.00001,segments=64)]
     return Polygon(pts)
 
 

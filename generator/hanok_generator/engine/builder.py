@@ -158,7 +158,7 @@ def inverse_map(m):
     return [d/det,-b/det,-c/det,a/det,(b*ty-d*tx)/det,(c*tx-a*ty)/det]
 
 
-def add_part_geometry(cfg,m,s,p):
+def add_part_geometry(cfg,m,s,p,*,part_pockets=None,part_dogbones=None):
     pid=p['part_id'];x=p['nest_x'];y=p['nest_y'];L=p['length'];B=p['width']
     dat=dict(kind='part',part_id=pid,family=p['kind'],length_mm=L,width_mm=B,
              thickness_mm=cfg.THK,depth_mm=cfg.THK,nesting_origin=[x,y],
@@ -172,8 +172,8 @@ def add_part_geometry(cfg,m,s,p):
     # occupies the untouched lower band; lattice labels sit between slots.
     text(m,pid,(x+(L*.4 if p['kind']=='S01' else L/2),y+(B/2 if B==cfg.BW else B*.31)),3.4 if B==cfg.BW else 4.5,
          'PART_ID','center',kind='part_id',part_id=pid,view='nest')
-    for q in s['pockets']:
-        if q['part_id']!=pid: continue
+    pockets_iter=part_pockets if part_pockets is not None else (q for q in s['pockets'] if q['part_id']==pid)
+    for q in pockets_iter:
         u0,v0,u1,v1=q['u0'],q['v0'],q['u1'],q['v1']
         edges=[]
         if abs(u0)<TOL: edges.append('U_MIN')
@@ -185,8 +185,8 @@ def add_part_geometry(cfg,m,s,p):
              joint_id=q['joint_pair_id'],mate_part_id=q['mate_part_id'],
              mate_feature_id=q['mate_feature_id'],seat=q['seat'],depth_mm=cfg.DEPTH,
              local_rect=[u0,v0,u1-u0,v1-v0],open_edges=edges,machining_face='A')
-    for d in s['dogbones']:
-        if d['part_id']!=pid:continue
+    dogbones_iter=part_dogbones if part_dogbones is not None else (d for d in s['dogbones'] if d['part_id']==pid)
+    for d in dogbones_iter:
         circle_poly(m,x+d['center_u'],y+d['center_v'],d['radius'],'DOGBONE',
                     kind='dogbone',part_id=pid,feature_id=d['feature_id'],
                     parent_pocket=d['parent_pocket'],depth_mm=cfg.DEPTH,radius_mm=d['radius'],
@@ -455,7 +455,13 @@ def build(cfg):
     if cfg.ART:doc.linetypes.new('HIDDEN',dxfattribs={'description':'Hidden line 6-3','pattern':[9,6,-3]})
     for name in ['HINGE_REF','LATCH_REF']:doc.layers.get(name).dxf.linetype='REF_DASH'
     msp=doc.modelspace()
-    for p in parts.values():add_part_geometry(cfg,msp,spec,p)
+    pockets_by_part=defaultdict(list)
+    for q in spec['pockets']:pockets_by_part[q['part_id']].append(q)
+    dogbones_by_part=defaultdict(list)
+    for d in spec['dogbones']:dogbones_by_part[d['part_id']].append(d)
+    for p in parts.values():
+        pid=p['part_id']
+        add_part_geometry(cfg,msp,spec,p,part_pockets=pockets_by_part[pid],part_dogbones=dogbones_by_part[pid])
     add_board(cfg,msp,spec);add_assembly(cfg,msp,parts);add_hardware(cfg,msp,parts)
     positions=add_details(cfg,msp);add_opening(cfg,msp)
     for e in msp:
@@ -476,10 +482,10 @@ def build(cfg):
         # Written from the document still in memory, so both phases read one file and the
         # report lists the same checks whichever phase produced it.
         for fmt in output_formats.FORMATS:fmt.write(cfg,doc,candidates[fmt.filename])
-        pre=validate(cfg,doc,'IN_MEMORY_BEFORE_SAVE',tmpspec,export_paths=candidates)
+        pre=validate(cfg,doc,'IN_MEMORY_BEFORE_SAVE',tmpspec,export_paths=candidates,expected_spec=spec)
         with open(tmp,'wt',encoding=doc.output_encoding,errors='dxfreplace',newline='\n') as fp:doc.write(fp)
         checkdoc=ezdxf.readfile(tmp)
-        report=validate(cfg,checkdoc,'READ_BACK_FROM_SAVED_DXF',tmpspec,export_paths=candidates)
+        report=validate(cfg,checkdoc,'READ_BACK_FROM_SAVED_DXF',tmpspec,export_paths=candidates,expected_spec=spec)
         tmpspec.replace(cfg.SPEC);tmp.replace(cfg.DXF)
         for fmt in output_formats.FORMATS:candidates[fmt.filename].replace(fmt.path(cfg))
     finally:
@@ -498,7 +504,7 @@ class ValidationError(AssertionError):
         super().__init__('DXF validation failed: '+', '.join(self.report['failed_checks']))
 
 
-def validate(cfg,doc,phase,spec_path=None,ai_path=None,*,export_paths=None):
+def validate(cfg,doc,phase,spec_path=None,ai_path=None,*,export_paths=None,expected_spec=None):
     """Inspect actual DXF geometry against expectations rebuilt from the parameters.
 
     The generator reaches pocket coordinates by intersecting assembled members
@@ -521,7 +527,7 @@ def validate(cfg,doc,phase,spec_path=None,ai_path=None,*,export_paths=None):
     paths=dict(export_paths or {})
     if ai_path is not None:paths[output_formats.AI.filename]=ai_path
     check_exports(cfg,check,doc,paths)
-    check_metadata(cfg,check,doc,spec_path)
+    check_metadata(cfg,check,doc,spec_path,expected_spec=expected_spec)
     if errors:raise ValidationError(phase,checks)
     return dict(status='PASS_NOMINAL_DXF_GEOMETRY',phase=phase,saved_dxf_reread=phase=='READ_BACK_FROM_SAVED_DXF',
                 revision=cfg.PARAMS['revision'],checks_passed=len(checks),checks=checks,
@@ -614,13 +620,28 @@ def check_parts_and_board(cfg,check,ents):
         geometry_matches(g,box(g.bounds[0],g.bounds[1],g.bounds[0]+cfg.SIZES[pid[:3]][0],g.bounds[1]+cfg.SIZES[pid[:3]][1]))
         for pid,g in partgeo.items()))
     boardents=[e for e in ents if e.dxf.layer=='BOARD_BOUNDARY']
-    check('board_boundary',len(boardents)==1 and geometry_matches(entity_polygon(boardents[0]),box(0,0,cfg.BL,cfg.BWD)),
-          dict(count=len(boardents),bounds=list(entity_polygon(boardents[0]).bounds) if boardents else None))
-    check('all_parts_within_board',all(box(0,0,cfg.BL,cfg.BWD).buffer(TOL).covers(g) for g in partgeo.values()))
+    board_box=box(0,0,cfg.BL,cfg.BWD)
+    board_poly=entity_polygon(boardents[0]) if boardents else None
+    check('board_boundary',len(boardents)==1 and geometry_matches(board_poly,board_box),
+          dict(count=len(boardents),bounds=list(board_poly.bounds) if board_poly is not None else None))
+    board_buf=board_box.buffer(TOL)
+    check('all_parts_within_board',all(board_buf.covers(g) for g in partgeo.values()))
+    part_bounds={pid:g.bounds for pid,g in partgeo.items()}
     pairs=list(itertools.combinations(partgeo,2))
-    overlap=max(partgeo[a].intersection(partgeo[b]).area for a,b in pairs)
-    gap=min(partgeo[a].distance(partgeo[b]) for a,b in pairs)
-    margin=min(min(g.bounds[0],g.bounds[1],cfg.BL-g.bounds[2],cfg.BWD-g.bounds[3]) for g in partgeo.values())
+    overlap=0.0
+    gap=math.inf
+    for a,b in pairs:
+        ab=part_bounds[a];bb=part_bounds[b]
+        dx=max(0.0,ab[0]-bb[2],bb[0]-ab[2])
+        dy=max(0.0,ab[1]-bb[3],bb[1]-ab[3])
+        if dx==0.0 and dy==0.0:
+            area=partgeo[a].intersection(partgeo[b]).area
+            if area>overlap:overlap=area
+        lower=math.hypot(dx,dy) if dx and dy else (dx or dy)
+        if lower<gap:
+            d=partgeo[a].distance(partgeo[b])
+            if d<gap:gap=d
+    margin=min(min(b[0],b[1],cfg.BL-b[2],cfg.BWD-b[3]) for b in part_bounds.values())
     check('no_nesting_overlap',overlap<AREA_TOL_MM2,overlap)
     check('minimum_nesting_gap',gap>=cfg.PGAP-TOL,gap)
     check('minimum_board_edge_margin',margin>=cfg.MARGIN-TOL,margin)
@@ -667,6 +688,7 @@ def check_pockets_and_dogbones(cfg,check,rawparts,pockets,dogs,partents,geom,par
         formula_ok &= len(got)==len(want) and all(coordinates_match(a,b) for a,b in zip(got,want))
         actual_patterns[pid]=got
     check('all_pocket_coordinates_match_exact_formulas',formula_ok)
+    part_buf={pid:g.buffer(TOL) for pid,g in partgeo.items()}
     seats=[e for e in pockets if meta(e).get('seat')]
     dbpar=defaultdict(list)
     for e in dogs:dbpar[meta(e)['parent_pocket']].append(e)
@@ -684,15 +706,13 @@ def check_pockets_and_dogbones(cfg,check,rawparts,pockets,dogs,partents,geom,par
             radius=math.hypot(verts[0][0]-cx,verts[0][1]-cy)
             gotcenters.append((cx-x,cy-y))
             dogok &= abs(radius-cfg.R)<TOL and dd['part_id']==d['part_id'] and close(dd['depth_mm'],cfg.DEPTH)
-            dogok &= partgeo[pid].buffer(TOL).covers(box(cx-radius,cy-radius,cx+radius,cy+radius))
+            dogok &= part_buf[pid].covers(box(cx-radius,cy-radius,cx+radius,cy+radius))
         dogok &= len(gotcenters)==len(wantcenters) and all(
             coordinates_match(a,b) for a,b in zip(sorted(gotcenters),wantcenters))
-    check('corner_reliefs',bool(dogok),dict(count=len(dogs),radii_mm=sorted({arc[2] for e in dogs for arc in polyline_arcs(e)})))
-    radii=[];tool_ok=len(dogs)==cfg.NDOG
-    for de in dogs:
-        arcs=polyline_arcs(de)
-        tool_ok &= len(arcs)==2
-        radii.extend(a[2] for a in arcs)
+    dog_arcs=[polyline_arcs(de) for de in dogs]
+    radii=[a[2] for arcs in dog_arcs for a in arcs]
+    check('corner_reliefs',bool(dogok),dict(count=len(dogs),radii_mm=sorted(set(radii))))
+    tool_ok=len(dogs)==cfg.NDOG and all(len(arcs)==2 for arcs in dog_arcs)
     tool_radius=cfg.PARAMS['machining']['tool_diameter']/2
     tool_ok &= all(r>=tool_radius-TOL for r in radii)
     check('machining_relief_radius_at_least_tool_radius',bool(tool_ok),
@@ -700,7 +720,7 @@ def check_pockets_and_dogbones(cfg,check,rawparts,pockets,dogs,partents,geom,par
     machining=measure_machining(pockets,dogs,geom,partgeo,cfg.THK)
     check('distinct_machining_regions_separated',machining['separated'],machining['separation'])
     check('machining_preserves_non_open_edges',machining['non_open_edges_preserved'],machining['edges'])
-    check('all_pockets_reliefs_inside_own_part',all(partgeo[meta(e)['part_id']].buffer(TOL).covers(geom[e.dxf.handle]) for e in pockets+dogs))
+    check('all_pockets_reliefs_inside_own_part',all(part_buf[meta(e)['part_id']].covers(geom[e.dxf.handle]) for e in pockets+dogs))
     check('layer_depth_and_face_separation',all(close(meta(e).get('depth_mm',-1),cfg.THK) for e in rawparts) and all(close(meta(e).get('depth_mm',-1),cfg.DEPTH) and meta(e).get('machining_face')=='A' for e in pockets+dogs))
     return byjoint,by_pair,machining
 
@@ -743,24 +763,28 @@ def check_joint_pairs_and_solids(cfg,check,rawparts,pockets,dogs,partents,geom,p
     # assuming two complementary half-slabs would quietly accept any value. Each
     # range is then shifted by the part's assembly Z, so members on different
     # layers may overlap in the front view.
+    cuts_by_part=defaultdict(list)
+    for e in pockets+dogs:
+        cuts_by_part[meta(e)['part_id']].append(e)
     solids={}
     for pid,g in ap.items():
-        cut=[e for e in pockets+dogs if meta(e)['part_id']==pid]
+        cut=cuts_by_part[pid]
         removal=unary_union([assembled(pid,geom[e.dxf.handle]) for e in cut]) if cut else None
         front=meta(partents[pid])['assembly_face_A']=='FRONT'
         pieces=[(g if removal is None else g.difference(removal),0.,float(cfg.THK))]
         if removal is not None:
-            pieces.append((removal.intersection(g),
-                           0.,float(cfg.THK-cfg.DEPTH)) if front else
-                          (removal.intersection(g),float(cfg.DEPTH),float(cfg.THK)))
+            inter=removal.intersection(g)
+            pieces.append((inter,0.,float(cfg.THK-cfg.DEPTH)) if front else
+                          (inter,float(cfg.DEPTH),float(cfg.THK)))
         z=float(cfg.PART_Z.get(pid,0.))
-        solids[pid]=[(r,z+z0,z+z1) for r,z0,z1 in pieces if not r.is_empty and r.area>AREA_TOL_MM2 and z1>z0]
+        solids[pid]=[(r,r.bounds,z+z0,z+z1) for r,z0,z1 in pieces if not r.is_empty and r.area>AREA_TOL_MM2 and z1>z0]
     v_max=0.;worst=None
     for a,b in pairs:
-        for ra,za0,za1 in solids[a]:
-            for rb,zb0,zb1 in solids[b]:
+        for ra,ab,za0,za1 in solids[a]:
+            for rb,bb,zb0,zb1 in solids[b]:
                 dz=min(za1,zb1)-max(za0,zb0)
                 if dz<=0:continue
+                if ab[2]<=bb[0] or bb[2]<=ab[0] or ab[3]<=bb[1] or bb[3]<=ab[1]:continue
                 vol=ra.intersection(rb).area*dz
                 if vol>v_max:v_max=vol;worst=f'{a}/{b}'
     check('no_nominal_assembled_solid_interpenetration',v_max<VOLUME_TOL_MM3,
@@ -912,13 +936,18 @@ def check_references(cfg,check,ents,mach,pockets,count,byjoint,ap,assembled):
         geometry_matches(g,box(g.bounds[0],g.bounds[1],g.bounds[0]+cfg.OW,g.bounds[1]+cfg.OH)) for g in opening_geometry),
         dict(count=len(openings),sizes_mm=[[g.bounds[2]-g.bounds[0],g.bounds[3]-g.bounds[1]] for g in opening_geometry]))
     hws=[e for e in ents if meta(e).get('kind')=='hardware_ref' and meta(e).get('view')=='nest']
+    asm_hw=defaultdict(list)
+    for q in assemblies:
+        qd=meta(q)
+        if qd.get('kind')=='hardware_ref':
+            asm_hw[(qd.get('part_id'),qd.get('hardware_id'))].append(q)
     hwtype=defaultdict(set)
     hwmatch=True
     for e in hws:
         d=meta(e);hwtype[d['hardware_type']].add(d['hardware_id'])
         hwmatch &= d['reference_only'] and not d['production_machining']
         g=assembled(d['part_id'],entity_polygon(e))
-        matched=[q for q in assemblies if meta(q).get('kind')=='hardware_ref' and meta(q).get('part_id')==d['part_id'] and meta(q).get('hardware_id')==d['hardware_id']]
+        matched=asm_hw[(d['part_id'],d['hardware_id'])]
         hwmatch &= len(matched)==1 and geometry_matches(translate(entity_polygon(matched[0]),-ox,-oy),g)
     wanthw={'HINGE':2*cfg.NLEAF,'HANDLE':cfg.NLEAF,'CATCH':cfg.NLEAF}
     check('hardware_counts_and_references',
@@ -952,7 +981,7 @@ def check_exports(cfg,check,doc,paths):
         check(fmt.rule_id,ok,measured,target=fmt.target)
 
 
-def check_metadata(cfg,check,doc,spec_path):
+def check_metadata(cfg,check,doc,spec_path,*,expected_spec=None):
     """Recorded revision and numeric policy, design_spec.json on disk and the DXF audit."""
     md=doc.ezdxf_metadata()
     check('revision_recorded_matches_parameters',
@@ -961,7 +990,7 @@ def check_metadata(cfg,check,doc,spec_path):
     check('numeric_policy_recorded',md.get('HANOK_NUMERIC_POLICY')==POLICY_VERSION,policy_record())
     spec_path=cfg.SPEC if spec_path is None else spec_path
     if spec_path.is_file():
-        fresh=json.dumps(build_spec(cfg.PARAMS),sort_keys=True)
+        fresh=json.dumps(build_spec(cfg.PARAMS) if expected_spec is None else expected_spec,sort_keys=True)
         check('design_spec_on_disk_matches_parameters',fresh==json.dumps(json.loads(spec_path.read_text(encoding='utf-8')),sort_keys=True))
     audit=doc.audit()
     check('DXF_audit_no_errors_no_fixes',not audit.has_errors and not audit.has_fixes,{'errors':len(audit.errors),'fixes':len(audit.fixes)})

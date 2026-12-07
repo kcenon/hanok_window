@@ -23,7 +23,7 @@ from hanok_generator.llm.tools import DRAWINGS, EXAMPLES, MAX_TEXT, canonical_re
 
 ARTWORK = {"type": "double", "lattice_per_leaf": [2, 4], "preset": "standard_4x8_v1",
            "artwork": {"size_mm": [420, 594]}}
-from hanok_generator.package import source_files
+from hanok_generator.package import required_files, source_files
 
 ROOT = Path(__file__).parent.parent
 NAMES = ["describe_generator", "check_design", "build_package", "list_packages", "get_package", "verify_package",
@@ -313,8 +313,9 @@ class ToolboxTests(unittest.TestCase):
         self.assertEqual([p["package_id"] for p in listed.data["packages"]], [package_id])
         shown = self.box.call("get_package", {"package_id": package_id[:8]})
         self.assertFalse(shown.is_error, shown.data)
+        expected_files = len(required_files()) - 1 + len(source_files())
         self.assertEqual((shown.data["package_id"], shown.data["failed_checks"], len(shown.data["files"])),
-                         (package_id, [], 40))
+                         (package_id, [], expected_files))
         self.assertEqual(self.box.call("verify_package", {"package_id": package_id}).data["status"], "PASS")
         drawing = self.box.call("get_drawing", {"package_id": package_id[:12], "drawing": "assembly"})
         self.assertFalse(drawing.is_error, drawing.data)

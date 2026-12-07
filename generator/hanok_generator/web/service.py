@@ -259,7 +259,7 @@ class Service:
                                    suggestion=suggest(params, exc, size_key)), **body}
         body["assembly"] = assembly(params, derived)
         try:
-            spec = generate_spec.build(params)
+            spec = generate_spec.build(params, derived=derived)
         except ParameterError as exc:
             # Layout limits leave the front view valid, so the page can still draw it.
             return 422, {**failure(exc.rule_id, str(exc), exc.details, stage="nesting",
@@ -386,6 +386,9 @@ class Service:
         from PIL import Image
         # One drawing at a time: a 4400 x 5540 original takes about 70 MB while it is open.
         with self._thumb_lock:
+            cached = self._thumbs.get((package_id, name))
+            if cached is not None:
+                return cached
             with Image.open(io.BytesIO(self._checked(folder, row))) as original:
                 image = original if original.mode in ("RGB", "RGBA", "L") else original.convert("RGB")
                 image.thumbnail(THUMB_SIZE, Image.Resampling.LANCZOS)
